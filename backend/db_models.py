@@ -1088,14 +1088,20 @@ def _tour_duration_options(tour: dict[str, Any], pricing: dict[str, Any]) -> lis
                 {
                     "id": option_id,
                     "duration": duration,
+                    "duration_type": value.get("duration_type") or "Half Day",
                     "duration_value": value.get("duration_value"),
                     "duration_unit": value.get("duration_unit"),
                     "duration_minutes": value.get("duration_minutes") or 0,
                     "available_modes": value.get("available_modes"),
                     "shared_tiers": value.get("shared_tiers"),
                     "private_tiers": value.get("private_tiers"),
+                    "half_day_tiers": value.get("half_day_tiers"),
+                    "full_day_tiers": value.get("full_day_tiers"),
                     "shared_slots": value.get("shared_slots"),
                     "private_slots": value.get("private_slots"),
+                    "half_day_slots": value.get("half_day_slots"),
+                    "full_day_slots": value.get("full_day_slots"),
+                    "available_variants": value.get("available_variants"),
                     "shared_inclusions": value.get("shared_inclusions") or [],
                     "private_inclusions": value.get("private_inclusions") or [],
                     "shared_meeting_point": value.get("shared_meeting_point") or "",
@@ -1116,13 +1122,19 @@ def _tour_duration_options(tour: dict[str, Any], pricing: dict[str, Any]) -> lis
         {
             "id": "default",
             "duration": str(tour.get("duration") or "").strip(),
+            "duration_type": "Half Day",
             "duration_value": None,
             "duration_unit": None,
             "available_modes": pricing.get("available_modes"),
             "shared_tiers": pricing.get("shared_tiers"),
             "private_tiers": pricing.get("private_tiers"),
+            "half_day_tiers": [],
+            "full_day_tiers": [],
             "shared_slots": None,
             "private_slots": None,
+            "half_day_slots": None,
+            "full_day_slots": None,
+            "available_variants": pricing.get("available_variants"),
             "shared_inclusions": [],
             "private_inclusions": [],
             "shared_meeting_point": "",
@@ -1157,6 +1169,11 @@ def _resolve_tour_duration_option(
 
 
 def _tour_booking_modes(tour: dict[str, Any], pricing: dict[str, Any]) -> list[str]:
+    configured_variants = pricing.get("available_variants")
+    if isinstance(configured_variants, list):
+        variants = [variant for variant in ("Shared", "Private", "Half Day", "Full Day") if variant in configured_variants]
+        if variants:
+            return variants
     configured = pricing.get("available_modes")
     if isinstance(configured, list):
         modes = [mode for mode in ("Shared", "Private") if mode in configured]
@@ -1198,7 +1215,11 @@ def _positive_booking_capacity(value: Any, field_name: str) -> int:
 
 def _duration_option_slot_capacity(duration_option: dict[str, Any], booking_mode: str) -> int | None:
     """Return the configured capacity for one duration/mode, if that mode has slots."""
-    slot_key = "private_slots" if booking_mode == "Private" else "shared_slots"
+    slot_key = {
+        "Private": "private_slots",
+        "Half Day": "half_day_slots",
+        "Full Day": "full_day_slots",
+    }.get(booking_mode, "shared_slots")
     configured = duration_option.get(slot_key)
     if configured is None or (isinstance(configured, str) and not configured.strip()):
         return None
@@ -1275,7 +1296,11 @@ def _booking_unit_price(
     if booking_mode not in available_modes:
         raise ValueError(f"This tour is not available as a {booking_mode.lower()} tour")
 
-    tier_key = "private_tiers" if booking_mode == "Private" else "shared_tiers"
+    tier_key = {
+        "Private": "private_tiers",
+        "Half Day": "half_day_tiers",
+        "Full Day": "full_day_tiers",
+    }.get(booking_mode, "shared_tiers")
     raw_tiers = pricing.get(tier_key)
     if isinstance(raw_tiers, list) and raw_tiers:
         for tier in raw_tiers:
@@ -1297,11 +1322,7 @@ def _booking_unit_price(
             f"No {booking_mode.lower()} price is configured for {travellers} traveller{'s' if travellers != 1 else ''}"
         )
 
-    base_price = (
-        _positive_price(tour.get("private_price"))
-        if booking_mode == "Private"
-        else _positive_price(tour.get("price"))
-    )
+    base_price = _positive_price(tour.get("private_price")) if booking_mode == "Private" else _positive_price(tour.get("price"))
     if booking_mode == "Private" and base_price <= 0:
         base_price = _positive_price(tour.get("price"))
     if base_price <= 0:

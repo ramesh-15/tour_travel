@@ -103,10 +103,15 @@ TripType = Literal[
     "Multi-day trip",
     "Festival special",
 ]
+# A tour can be offered to a shared group, as a private booking, or both.
+# Keep the legacy label accepted so existing tours continue to load and edit.
+TourMode = Literal["Shared", "Private", "Both", "Shared & Private"]
 ScheduleType = Literal["Daily", "Specific date"]
 UserRole = Literal["customer", "admin", "operations", "support"]
 BookingStatus = Literal["pending", "confirmed", "cancelled", "completed"]
-BookingMode = Literal["Shared", "Private"]
+TourVariant = Literal["Shared", "Private", "Half Day", "Full Day"]
+BookingMode = TourVariant
+DurationType = Literal["Half Day", "Full Day"]
 ResponseItem = TypeVar("ResponseItem")
 
 
@@ -179,6 +184,7 @@ class PricingTier(BaseModel):
 class DurationPricingOption(BaseModel):
     id: str = Field(min_length=1, max_length=80, pattern=r"^[A-Za-z0-9_-]+$")
     duration: str = Field(min_length=2, max_length=80)
+    duration_type: DurationType = "Half Day"
     # `duration` remains a human-readable label for existing tours. New admin
     # edits also persist these numeric fields so the duration is never just
     # free-form text.
@@ -187,11 +193,15 @@ class DurationPricingOption(BaseModel):
     duration_minutes: int = Field(default=0, ge=0, le=59)
     shared_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
     private_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
+    half_day_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
+    full_day_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
     # Seats are deliberately per duration and tour style. Older tours without
     # these values keep using the tour-level capacity as a compatibility
     # fallback.
     shared_slots: int | None = Field(default=None, ge=1, le=500)
     private_slots: int | None = Field(default=None, ge=1, le=500)
+    half_day_slots: int | None = Field(default=None, ge=1, le=500)
+    full_day_slots: int | None = Field(default=None, ge=1, le=500)
     shared_inclusions: list[str] = Field(default_factory=list, max_length=30)
     private_inclusions: list[str] = Field(default_factory=list, max_length=30)
     shared_meeting_point: str = Field(default="", max_length=300)
@@ -210,7 +220,8 @@ class DurationPricingOption(BaseModel):
     private_schedule_type: Literal["Daily", "Specific date"] | None = None
     shared_time_slots: list[str] = Field(default_factory=list, max_length=50)
     private_time_slots: list[str] = Field(default_factory=list, max_length=50)
-    available_modes: list[BookingMode] = Field(min_length=1, max_length=2)
+    available_modes: list[BookingMode] = Field(default_factory=list, max_length=2)
+    available_variants: list[TourVariant] = Field(default_factory=list, max_length=4)
 
     @model_validator(mode="after")
     def validate_pricing(self) -> "DurationPricingOption":
@@ -241,6 +252,20 @@ class DurationPricingOption(BaseModel):
                 raise ValueError(f"{mode} tours need a numeric number of available slots")
             if slots is not None and max(tier.travellers for tier in tiers) > slots:
                 raise ValueError(f"{mode} group size cannot exceed its available slots")
+        for variant, tiers, slots in (
+            ("Half Day", self.half_day_tiers, self.half_day_slots),
+            ("Full Day", self.full_day_tiers, self.full_day_slots),
+        ):
+            if variant not in self.available_variants:
+                continue
+            if not tiers:
+                raise ValueError(f"{variant} pricing needs at least one group size")
+            if len({tier.travellers for tier in tiers}) != len(tiers):
+                raise ValueError(f"{variant} pricing cannot repeat a group size")
+            if self.duration_value is not None and slots is None:
+                raise ValueError(f"{variant} tours need a numeric number of available slots")
+            if slots is not None and max(tier.travellers for tier in tiers) > slots:
+                raise ValueError(f"{variant} group size cannot exceed its available slots")
         return self
 
 
@@ -255,13 +280,13 @@ class TourPricing(BaseModel):
     tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
     shared_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
     private_tiers: list[PricingTier] = Field(default_factory=list, max_length=20)
-    available_modes: list[BookingMode] | None = Field(default=None, min_length=1, max_length=2)
+    available_modes: list[BookingMode] | None = Field(default=None, max_length=2)
     duration_options: list[DurationPricingOption] = Field(default_factory=list, max_length=50)
-    time_slot_modes: list[list[BookingMode]] = Field(default_factory=list, max_length=50)
+    time_slot_modes: list[list[TourVariant]] = Field(default_factory=list, max_length=50)
     availability_options: list[dict[str, object]] = Field(default_factory=list, max_length=50)
-    inclusion_modes: list[BookingMode] = Field(default_factory=lambda: ["Shared", "Private"], max_length=2)
+    inclusion_modes: list[TourVariant] = Field(default_factory=lambda: ["Shared", "Private"], max_length=4)
     inclusion_options: list[dict[str, object]] = Field(default_factory=list, max_length=30)
-    capacity_modes: list[BookingMode] = Field(default_factory=lambda: ["Shared", "Private"], max_length=2)
+    capacity_modes: list[TourVariant] = Field(default_factory=lambda: ["Shared", "Private"], max_length=4)
     capacity_options: list[dict[str, object]] = Field(default_factory=list, max_length=50)
     meeting_detail_options: list[dict[str, object]] = Field(default_factory=list, max_length=30)
 
@@ -288,7 +313,7 @@ class TourMeetingLocation(BaseModel):
     start_meeting_map_url: str | None = Field(default=None, max_length=2048, pattern=r"^https?://")
     end_meeting_point: str = Field(default="", max_length=300)
     end_meeting_map_url: str | None = Field(default=None, max_length=2048, pattern=r"^https?://")
-    modes: list[BookingMode] = Field(default_factory=lambda: ["Shared", "Private"], max_length=2)
+    modes: list[TourVariant] = Field(default_factory=lambda: ["Shared", "Private"], max_length=4)
 
 
 class TourInput(BaseModel):
@@ -296,24 +321,24 @@ class TourInput(BaseModel):
     description: str = Field(min_length=10, max_length=2000)
     image_url: HttpUrl
     city: str = Field(min_length=2, max_length=80)
-    mode: str = Field(min_length=2, max_length=40)
+    mode: TourMode
     trip_type: TripType
     category: str = Field(min_length=2, max_length=80)
     duration: str = Field(min_length=2, max_length=80)
     price: float = Field(gt=0, le=10_000_000)
     capacity: int = Field(default=20, ge=1, le=500)
-    capacity_modes: list[BookingMode] = Field(default_factory=lambda: ["Shared", "Private"], max_length=2)
+    capacity_modes: list[TourVariant] = Field(default_factory=lambda: ["Shared", "Private"], max_length=4)
     capacity_options: list[dict[str, object]] = Field(default_factory=list, max_length=50)
     schedule_type: ScheduleType = "Specific date"
     departure_date: date | None = None
     start_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     time_slots: list[str] = Field(default_factory=list, max_length=50)
-    time_slot_modes: list[list[BookingMode]] = Field(default_factory=list, max_length=50)
+    time_slot_modes: list[list[TourVariant]] = Field(default_factory=list, max_length=50)
     availability_options: list[dict[str, object]] = Field(default_factory=list, max_length=50)
     guide_name: str | None = Field(default=None, max_length=120)
     highlights: list[str | TourHighlight] = Field(default_factory=list, max_length=12)
     inclusions: list[str] = Field(default_factory=list, max_length=12)
-    inclusion_modes: list[BookingMode] = Field(default_factory=lambda: ["Shared", "Private"], max_length=2)
+    inclusion_modes: list[TourVariant] = Field(default_factory=lambda: ["Shared", "Private"], max_length=4)
     inclusion_options: list[dict[str, object]] = Field(default_factory=list, max_length=30)
     gallery_images: list[str] = Field(default_factory=list)
     faq_items: list[dict[str, str]] = Field(default_factory=list, max_length=12)

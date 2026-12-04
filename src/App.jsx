@@ -51,10 +51,11 @@ const apiBaseUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const businessWhatsAppNumber = "919619952139";
 const TRIP_TYPE_OPTIONS = [
   { value: "None", label: "None" },
-  { value: "Half day trip", label: "Half Day Trip" },
-  { value: "Full Day Trip", label: "Full Day Trip" },
+  { value: "Half day trip", label: "Half Day" },
+  { value: "Full Day Trip", label: "Full Day" },
   { value: "Multi-Day Trip", label: "Multi-Day Trip" },
 ];
+const TOUR_VARIANT_OPTIONS = ["Shared", "Private", "Half Day", "Full Day"];
 const MULTI_DAY_TRIP_TYPES = ["Multi-Day Trip", "Weekly trip", "Multi-day trip"];
 
 function isMultiDayTour(tour) {
@@ -4407,31 +4408,23 @@ function TourDetail({
   const bookingModeLabel = getTourTravelStyleLabel(tour, durationOptionId);
   const sharedPrice = bookingPrices.shared;
   const privatePrice = bookingPrices.private;
-  const selectedBookingPrice = selectedBookingMode === "Private"
-    ? privatePrice
-    : sharedPrice;
-  const selectedBookingTierCount = selectedBookingMode === "Private"
-    ? bookingPrices.privateTiers.length
-    : bookingPrices.sharedTiers.length;
-  const groupPriceTables = [
-    selectedBookingMode === "Shared" && availableBookingModes.includes("Shared") && {
-      label: "Shared tour",
-      tiers: bookingPrices.sharedTiers,
-    },
-    selectedBookingMode === "Private" && availableBookingModes.includes("Private") && {
-      label: "Private tour",
-      tiers: bookingPrices.privateTiers,
-    },
-  ].filter((table) => table?.tiers?.length > 0);
+  const selectedBookingPrice = getTourVariantPrice(bookingPrices, selectedBookingMode);
+  const selectedBookingTierCount = getTourVariantTiers(bookingPrices, selectedBookingMode).length;
+  const comparesDurationVariants = cardBookingModes.some((mode) => ["Half Day", "Full Day"].includes(mode));
+  const priceComparisonModes = comparesDurationVariants ? cardBookingModes : [selectedBookingMode];
+  const groupPriceTables = priceComparisonModes.map((mode) => ({
+    label: `${mode} tour`,
+    tiers: getTourVariantTiers(bookingPrices, mode),
+  })).filter((table) => table.tiers.length > 0);
   const hasMultipleDurations = durationOptions.length > 1;
   const pricingByDuration = durationOptions.map((option) => ({
     option,
     prices: getTourBookingPrices(tour, option.id),
   }));
-  const durationPriceRows = [selectedBookingMode].flatMap((mode) =>
+  const durationPriceRows = priceComparisonModes.flatMap((mode) =>
     pricingByDuration.map(({ option, prices }) => {
-      const tiers = mode === "Private" ? prices.privateTiers : prices.sharedTiers;
-      const value = mode === "Private" ? prices.private : prices.shared;
+      const tiers = getTourVariantTiers(prices, mode);
+      const value = getTourVariantPrice(prices, mode);
       if (!prices.availableModes.includes(mode) || value <= 0) return null;
       return {
         key: `${option.id}-${mode.toLowerCase()}`,
@@ -4485,22 +4478,17 @@ function TourDetail({
   const hasPrivateTourOption = availableBookingModes.includes("Private");
   const priceRows = hasMultipleDurations
     ? durationPriceRows
-    : [
-        selectedBookingMode === "Shared" && sharedPrice > 0 && {
-          label: "Shared tour",
-          value: sharedPrice,
-        },
-        selectedBookingMode === "Private" && privatePrice > 0 && {
-          label: "Private tour",
-          value: privatePrice,
-        },
-      ].filter(Boolean);
+    : priceComparisonModes.map((mode) => {
+      const value = getTourVariantPrice(bookingPrices, mode);
+      return value > 0 ? { label: `${mode} tour`, value } : null;
+    }).filter(Boolean);
   const displayedGroupPriceTables = hasMultipleDurations
     ? durationGroupPriceTables
     : groupPriceTables;
   const hasBothBookingModes =
     cardBookingModes.includes("Shared") &&
-    cardBookingModes.includes("Private");
+    cardBookingModes.includes("Private") &&
+    !cardBookingModes.some((mode) => ["Half Day", "Full Day"].includes(mode));
   const modeComparisonDetails = hasBothBookingModes
     ? ["Shared", "Private"].map((mode) => {
       const modePrices = bookingPrices.availableModes.includes(mode)
@@ -4790,7 +4778,7 @@ function TourDetail({
             </div>
           )}
           {meetingLocations.length > 0 && (
-            <div className="tour-meeting-location-groups">
+            <div className="tour-meeting-locations">
               {meetingLocations.map((location, index) => {
                 const locationStartMapUrl = getGoogleMapsUrl(
                   location.start_meeting_map_url,
@@ -4808,32 +4796,29 @@ function TourDetail({
                 );
                 if (!hasStartLocation && !hasEndLocation) return null;
                 return (
-                  <div className="tour-meeting-location-group" key={`meeting-location-${index}`}>
-                    {meetingLocations.length > 1 && <h3>Meeting location {index + 1}</h3>}
-                    <div className="tour-meeting-locations">
-                      {hasStartLocation && (
-                        <a className="tour-map-window" href={locationStartMapUrl} target="_blank" rel="noreferrer" aria-label={`Open the start meeting point ${index + 1} in Google Maps`}>
-                          <span className="material-symbols-outlined" aria-hidden="true">trip_origin</span>
-                          <span>
-                            <small>Starting point</small>
-                            <b>{location.start_meeting_point || "Open the start location"}</b>
-                            <em>View in Google Maps</em>
-                          </span>
-                          <span className="material-symbols-outlined tour-map-window-arrow" aria-hidden="true">open_in_new</span>
-                        </a>
-                      )}
-                      {hasEndLocation && (
-                        <a className="tour-map-window" href={locationEndMapUrl} target="_blank" rel="noreferrer" aria-label={`Open the end meeting point ${index + 1} in Google Maps`}>
-                          <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
-                          <span>
-                            <small>Ending point</small>
-                            <b>{location.end_meeting_point || "Open the end location"}</b>
-                            <em>View in Google Maps</em>
-                          </span>
-                          <span className="material-symbols-outlined tour-map-window-arrow" aria-hidden="true">open_in_new</span>
-                        </a>
-                      )}
-                    </div>
+                  <div className="tour-meeting-location-points" key={`meeting-location-${index}`}>
+                    {hasStartLocation && (
+                      <a className="tour-map-window" href={locationStartMapUrl} target="_blank" rel="noreferrer" aria-label={`Open the start meeting point ${index + 1} in Google Maps`}>
+                        <span className="material-symbols-outlined" aria-hidden="true">trip_origin</span>
+                        <span>
+                          <small>Starting point</small>
+                          <b>{location.start_meeting_point || "Open the start location"}</b>
+                          <em>View in Google Maps</em>
+                        </span>
+                        <span className="material-symbols-outlined tour-map-window-arrow" aria-hidden="true">open_in_new</span>
+                      </a>
+                    )}
+                    {hasEndLocation && (
+                      <a className="tour-map-window" href={locationEndMapUrl} target="_blank" rel="noreferrer" aria-label={`Open the end meeting point ${index + 1} in Google Maps`}>
+                        <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
+                        <span>
+                          <small>Ending point</small>
+                          <b>{location.end_meeting_point || "Open the end location"}</b>
+                          <em>View in Google Maps</em>
+                        </span>
+                        <span className="material-symbols-outlined tour-map-window-arrow" aria-hidden="true">open_in_new</span>
+                      </a>
+                    )}
                   </div>
                 );
               })}
@@ -5193,6 +5178,16 @@ function getTourAvailableModes(tour, pricingOverride = null) {
   const pricing = pricingOverride && typeof pricingOverride === "object"
     ? pricingOverride
     : tour?.pricing || {};
+  const configuredVariants = Array.isArray(pricing.available_variants)
+    ? pricing.available_variants
+    : [];
+  const variantModes = TOUR_VARIANT_OPTIONS.filter((variant) => {
+    if (configuredVariants.includes(variant)) return true;
+    if (variant === "Half Day") return Array.isArray(pricing.half_day_tiers) && pricing.half_day_tiers.length > 0;
+    if (variant === "Full Day") return Array.isArray(pricing.full_day_tiers) && pricing.full_day_tiers.length > 0;
+    return false;
+  });
+  if (variantModes.length) return variantModes;
   const configuredModes = Array.isArray(pricing.available_modes)
     ? pricing.available_modes
     : [];
@@ -5257,6 +5252,8 @@ function getTourBookingPrices(tour, durationOptionId = null) {
   const pricing = durationOption?.pricing || tour?.pricing || {};
   const sharedTiers = normalizeTourPricingTiers(pricing.shared_tiers);
   const privateTiers = normalizeTourPricingTiers(pricing.private_tiers);
+  const halfDayTiers = normalizeTourPricingTiers(pricing.half_day_tiers);
+  const fullDayTiers = normalizeTourPricingTiers(pricing.full_day_tiers);
   const minimumTierPrice = (tiers) =>
     tiers.length ? Math.min(...tiers.map((tier) => tier.price_per_person)) : 0;
   const basePrice = durationOption?.legacy
@@ -5273,13 +5270,23 @@ function getTourBookingPrices(tour, durationOptionId = null) {
       (durationOption?.legacy ? Number(tour?.private_price) : 0) ||
       (durationOption?.legacy && tour?.mode === "Private" ? basePrice : 0)
     : 0;
+  const halfDayPrice = availableModes.includes("Half Day")
+    ? minimumTierPrice(halfDayTiers)
+    : 0;
+  const fullDayPrice = availableModes.includes("Full Day")
+    ? minimumTierPrice(fullDayTiers)
+    : 0;
   return {
     durationOption,
     availableModes,
     shared: sharedPrice,
     private: privatePrice,
+    halfDay: halfDayPrice,
+    fullDay: fullDayPrice,
     sharedTiers,
     privateTiers,
+    halfDayTiers,
+    fullDayTiers,
   };
 }
 
@@ -5297,6 +5304,8 @@ function getTourEditorDurationOptions(tour) {
   return getTourDurationOptions(tour).map((option) => {
     const sharedTiers = normalizeTourPricingTiers(option.pricing?.shared_tiers);
     const privateTiers = normalizeTourPricingTiers(option.pricing?.private_tiers);
+    const halfDayTiers = normalizeTourPricingTiers(option.pricing?.half_day_tiers);
+    const fullDayTiers = normalizeTourPricingTiers(option.pricing?.full_day_tiers);
     const numericMatch = String(option.duration || "").match(/^(\d+)\s*(hour|hours|day|days|minute|minutes)(?:\s+(\d+)\s*minutes?)?$/i);
     const durationValue = option.pricing?.duration_value || (numericMatch ? Number(numericMatch[1]) : "");
     const durationUnit = option.pricing?.duration_unit || (numericMatch?.[2].toLowerCase().startsWith("day") ? "days" : numericMatch?.[2].toLowerCase().startsWith("minute") ? "minutes" : "hours");
@@ -5304,14 +5313,23 @@ function getTourEditorDurationOptions(tour) {
     return {
       id: option.legacy ? createDurationOptionId() : option.id,
       duration: option.duration || "",
+      duration_type: option.pricing?.duration_type || (tour?.trip_type === "Full Day Trip" ? "Full Day" : "Half Day"),
       duration_value: durationValue,
       duration_unit: durationUnit,
       duration_minutes: durationMinutes,
       shared_slots: Number(option.pricing?.shared_slots) || Number(tour?.capacity) || 20,
       private_slots: Number(option.pricing?.private_slots) || Number(tour?.capacity) || 20,
+      half_day_slots: Number(option.pricing?.half_day_slots) || Number(tour?.capacity) || 20,
+      full_day_slots: Number(option.pricing?.full_day_slots) || Number(tour?.capacity) || 20,
       pricing_modes: option.availableModes.length
         ? option.availableModes
         : ["Shared"],
+      pricing_variants: (() => {
+        const configured = Array.isArray(option.pricing?.available_variants) && option.pricing.available_variants.length
+          ? option.pricing.available_variants
+          : option.availableModes.length ? option.availableModes : ["Shared"];
+        return TOUR_VARIANT_OPTIONS.filter((variant) => configured.includes(variant));
+      })(),
       shared_pricing_tiers: sharedTiers.length
         ? sharedTiers
         : [{
@@ -5326,19 +5344,37 @@ function getTourEditorDurationOptions(tour) {
               ? tour?.private_price || tour?.price || ""
               : "",
           }],
+      half_day_pricing_tiers: halfDayTiers.length
+        ? halfDayTiers
+        : [{ travellers: 1, price_per_person: "" }],
+      full_day_pricing_tiers: fullDayTiers.length
+        ? fullDayTiers
+        : [{ travellers: 1, price_per_person: "" }],
     };
   });
 }
 
 function getTourBookingPrice(prices, bookingMode, travellers) {
-  const tiers = bookingMode === "Private"
-    ? prices?.privateTiers || []
-    : prices?.sharedTiers || [];
+  const tiers = getTourVariantTiers(prices, bookingMode);
   return (
     tiers.find((tier) => tier.travellers === travellers)?.price_per_person ||
-    (bookingMode === "Private" ? prices?.private : prices?.shared) ||
+    getTourVariantPrice(prices, bookingMode) ||
     0
   );
+}
+
+function getTourVariantTiers(prices, variant) {
+  if (variant === "Private") return prices?.privateTiers || [];
+  if (variant === "Half Day") return prices?.halfDayTiers || [];
+  if (variant === "Full Day") return prices?.fullDayTiers || [];
+  return prices?.sharedTiers || [];
+}
+
+function getTourVariantPrice(prices, variant) {
+  if (variant === "Private") return prices?.private || 0;
+  if (variant === "Half Day") return prices?.halfDay || 0;
+  if (variant === "Full Day") return prices?.fullDay || 0;
+  return prices?.shared || 0;
 }
 
 function BookingRequestModal({
@@ -5387,7 +5423,7 @@ function BookingRequestModal({
     () =>
       [...new Set(
         (tour?.pricing?.time_slot_modes?.length
-          ? tour.time_slots.filter((_, index) => (tour.pricing.time_slot_modes[index] || ["Shared", "Private"]).includes(bookingMode))
+          ? tour.time_slots.filter((_, index) => (tour.pricing.time_slot_modes[index] || []).includes(bookingMode))
           : tour?.time_slots?.length
           ? tour.time_slots
           : tour?.start_time
@@ -5398,11 +5434,8 @@ function BookingRequestModal({
     [bookingMode, tour?.start_time, tour?.time_slots, tour?.pricing?.time_slot_modes],
   );
   const pricingTiers = useMemo(
-    () =>
-      bookingMode === "Private"
-        ? selectedPrices?.privateTiers || []
-        : selectedPrices?.sharedTiers || [],
-    [bookingMode, selectedPrices?.privateTiers, selectedPrices?.sharedTiers],
+    () => getTourVariantTiers(selectedPrices, bookingMode),
+    [bookingMode, selectedPrices],
   );
   const travellerOptions = useMemo(
     () =>
@@ -6674,16 +6707,12 @@ function BookingExperiencePage({
   const selectedDurationOption = getTourDurationOption(tour, durationOptionId);
   const bookingPrices = getTourBookingPrices(tour, durationOptionId);
   const availableBookingModes = bookingPrices.availableModes;
-  const bookingModeLabel = availableBookingModes.length === 2
-    ? "Shared & private"
-    : availableBookingModes[0] || tour?.mode;
+  const bookingModeLabel = availableBookingModes.join(" & ") || tour?.mode;
   const availableBookingModesKey = availableBookingModes.join(",");
   const [bookingMode, setBookingMode] = useState(
     () => availableBookingModes[0] || "Shared",
   );
-  const pricingTiers = bookingMode === "Private"
-    ? bookingPrices.privateTiers
-    : bookingPrices.sharedTiers;
+  const pricingTiers = getTourVariantTiers(bookingPrices, bookingMode);
   const travellerOptions = pricingTiers.length
     ? pricingTiers.map((tier) => tier.travellers)
     : Array.from(
@@ -6840,7 +6869,7 @@ function BookingExperiencePage({
                 <span>How would you like to travel?</span>
                 <div>
                   {availableBookingModes.map((option) => (
-                    <label key={option}><input name="booking_mode" type="radio" value={option} checked={bookingMode === option} onChange={() => setBookingMode(option)} /><b>{option} tour</b><small>{option === "Shared" ? "Join fellow travellers" : "Just your group"}</small></label>
+                      <label key={option}><input name="booking_mode" type="radio" value={option} checked={bookingMode === option} onChange={() => setBookingMode(option)} /><b>{option} tour</b><small>{option === "Shared" ? "Join fellow travellers" : option === "Private" ? "Just your group" : `Pricing for ${option.toLowerCase()}`}</small></label>
                   ))}
                 </div>
               </div>
@@ -7812,12 +7841,49 @@ function AdminPagination({ page, totalPages, totalItems, pageSize, onChange }) {
   );
 }
 
+function DurationVariantPricingPanel({
+  variant,
+  option,
+  durationIndex,
+  slotsKey,
+  tiersKey,
+  groupSizeOptions,
+  updateDurationOption,
+  updateDurationPricingTier,
+  addDurationPricingTier,
+  removeDurationPricingTier,
+}) {
+  const tiers = option[tiersKey] || [];
+  const label = variant === "Half Day" ? "Half Day" : "Full Day";
+  return (
+    <section className="admin-pricing-mode">
+      <h3>{label} pricing</h3>
+      <label>Available slots<input required type="number" min="1" max="500" value={option[slotsKey]} onChange={(event) => updateDurationOption(durationIndex, slotsKey, event.target.value)} /></label>
+      <div className="admin-pricing-tier-list">
+        {tiers.map((tier, tierIndex) => (
+          <div className="admin-pricing-tier-row" key={tierIndex}>
+            <label>Travellers<select value={tier.travellers} onChange={(event) => updateDurationPricingTier(durationIndex, tiersKey, tierIndex, "travellers", event.target.value)}>{groupSizeOptions.map((count) => <option value={count} key={count}>{count} {count === 1 ? "person" : "people"}</option>)}</select></label>
+            <label>INR per person<input required type="number" min="1" step="1" value={tier.price_per_person} onChange={(event) => updateDurationPricingTier(durationIndex, tiersKey, tierIndex, "price_per_person", event.target.value)} placeholder={variant === "Half Day" ? "1800" : "3000"} /></label>
+            <button type="button" className="repeat-remove" disabled={tiers.length === 1} onClick={() => removeDurationPricingTier(durationIndex, tiersKey, tierIndex)} aria-label={`Remove ${label} price for ${tier.travellers} travellers`}><span className="material-symbols-outlined">delete</span></button>
+          </div>
+        ))}
+      </div>
+      <button type="button" className="repeat-add" onClick={() => addDurationPricingTier(durationIndex, tiersKey)}><span className="material-symbols-outlined">add</span>Add {label.toLowerCase()} price</button>
+    </section>
+  );
+}
+
 function TourEditorV2({ tour, session, onCancel, onSaved }) {
   const [form, setForm] = useState(() => ({
     title: tour?.title || "",
     description: tour?.description || "",
     image_url: tour?.image_url || "",
     city: tour?.city || "Mumbai",
+    mode: tour?.mode === "Private"
+      ? "Private"
+      : ["Both", "Shared & Private"].includes(tour?.mode)
+        ? "Both"
+        : "Shared",
     trip_type: getEditorTripType(tour?.trip_type),
     category: tour?.category || "",
     duration_options: getTourEditorDurationOptions(tour),
@@ -7924,8 +7990,17 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
   const [videoFile, setVideoFile] = useState(null);
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const meetingLocationRefs = useRef([]);
   const update = (field, value) =>
     setForm((current) => ({ ...current, [field]: value }));
+  const updateTourMode = (mode) => setForm((current) => ({
+    ...current,
+    mode,
+    duration_options: current.duration_options.map((option) => ({
+      ...option,
+      pricing_modes: mode === "Both" ? ["Shared", "Private"] : [mode],
+    })),
+  }));
   const removeGalleryImage = (index) => {
     const images = form.gallery_images.split("\n").map((image) => image.trim()).filter(Boolean);
     update("gallery_images", images.filter((_, imageIndex) => imageIndex !== index).join("\n"));
@@ -7942,15 +8017,20 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
     }));
   };
   const addTimeSlot = () => {
-    setForm((current) => ({ ...current, time_slots: [...current.time_slots, ""] }));
+    setForm((current) => ({
+      ...current,
+      time_slots: [...current.time_slots, ""],
+      time_slot_modes: [...current.time_slot_modes, [...(current.time_slot_modes[0] || ["Shared", "Private"])]],
+    }));
   };
   const removeTimeSlot = (index) => {
     setForm((current) => ({
       ...current,
       time_slots: current.time_slots.filter((_, slotIndex) => slotIndex !== index),
+      time_slot_modes: current.time_slot_modes.filter((_, slotIndex) => slotIndex !== index),
     }));
   };
-  const toggleTimeSlotMode = (index, mode) => setForm((current) => ({ ...current, time_slot_modes: current.time_slot_modes.map((modes, i) => i === index ? (modes.includes(mode) ? modes.filter((item) => item !== mode) : [...modes, mode]) : modes) }));
+  const toggleTimeSlotMode = (index, mode) => setForm((current) => ({ ...current, time_slot_modes: current.time_slot_modes.map((modes, i) => i === index ? ((modes || []).includes(mode) ? (modes || []).filter((item) => item !== mode) : [...(modes || []), mode]) : modes) }));
   const addAvailabilityOption = () => setForm((current) => ({ ...current, availability_options: [...current.availability_options, { schedule_type: "Daily", departure_date: "", modes: ["Shared"] }] }));
   const updateAvailabilityOption = (index, field, value) => setForm((current) => ({ ...current, availability_options: current.availability_options.map((item, i) => i === index ? { ...item, [field]: value } : item) }));
   const toggleAvailabilityMode = (index, mode) => setForm((current) => ({ ...current, availability_options: current.availability_options.map((item, i) => i === index ? { ...item, modes: item.modes.includes(mode) ? item.modes.filter((entry) => entry !== mode) : [...item.modes, mode] } : item) }));
@@ -7959,11 +8039,11 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
   const removeMeetingDetailOption = (index) => setForm((current) => ({ ...current, meeting_detail_options: current.meeting_detail_options.filter((_, i) => i !== index) }));
   const toggleMeetingDetailMode = (index, mode) => setForm((current) => ({ ...current, meeting_detail_options: current.meeting_detail_options.map((item, i) => i === index ? { ...item, modes: item.modes.includes(mode) ? item.modes.filter((entry) => entry !== mode) : [...item.modes, mode] } : item) }));
   const updateInclusionItem = (index, value) => setForm((current) => ({ ...current, inclusion_items: current.inclusion_items.map((item, i) => i === index ? { ...item, text: value } : item) }));
-  const toggleInclusionMode = (index, mode) => setForm((current) => ({ ...current, inclusion_items: current.inclusion_items.map((item, i) => i === index ? { ...item, modes: item.modes.includes(mode) ? item.modes.filter((entry) => entry !== mode) : [...item.modes, mode] } : item) }));
+  const toggleInclusionMode = (index, mode) => setForm((current) => ({ ...current, inclusion_items: current.inclusion_items.map((item, i) => i === index ? { ...item, modes: (item.modes || []).includes(mode) ? (item.modes || []).filter((entry) => entry !== mode) : [...(item.modes || []), mode] } : item) }));
   const addInclusionItem = () => setForm((current) => ({ ...current, inclusion_items: [...current.inclusion_items, { text: "", modes: ["Shared", "Private"] }] }));
   const removeInclusionItem = (index) => setForm((current) => ({ ...current, inclusion_items: current.inclusion_items.length <= 1 ? current.inclusion_items : current.inclusion_items.filter((_, i) => i !== index) }));
   const updateCapacityOption = (index, field, value) => setForm((current) => ({ ...current, capacity_options: current.capacity_options.map((item, i) => i === index ? { ...item, [field]: value } : item) }));
-  const toggleCapacityMode = (index, mode) => setForm((current) => ({ ...current, capacity_options: current.capacity_options.map((item, i) => i === index ? { ...item, modes: item.modes.includes(mode) ? item.modes.filter((entry) => entry !== mode) : [...item.modes, mode] } : item) }));
+  const toggleCapacityMode = (index, mode) => setForm((current) => ({ ...current, capacity_options: current.capacity_options.map((item, i) => i === index ? { ...item, modes: (item.modes || []).includes(mode) ? (item.modes || []).filter((entry) => entry !== mode) : [...(item.modes || []), mode] } : item) }));
   const addCapacityOption = () => setForm((current) => ({ ...current, capacity_options: [...current.capacity_options, { value: "", modes: ["Shared"] }] }));
   const removeCapacityOption = (index) => setForm((current) => ({ ...current, capacity_options: current.capacity_options.length <= 1 ? current.capacity_options : current.capacity_options.filter((_, i) => i !== index) }));
   const updateMeetingLocation = (index, field, value) => {
@@ -7975,19 +8055,27 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
     }));
   };
   const addMeetingLocation = () => {
-    setForm((current) => (
-      current.meeting_locations.length >= 10
-        ? current
-        : {
-            ...current,
-            meeting_locations: [...current.meeting_locations, {
-              start_meeting_point: "",
-              start_meeting_map_url: "",
-              end_meeting_point: "",
-              end_meeting_map_url: "",
-            }],
-          }
-    ));
+    setForm((current) => {
+      const locations = Array.isArray(current.meeting_locations)
+        ? current.meeting_locations
+        : [];
+      if (locations.length >= 10) return current;
+      const nextIndex = locations.length;
+      setTimeout(() => {
+        meetingLocationRefs.current[nextIndex]?.scrollIntoView({ behavior: "smooth", block: "center" });
+        meetingLocationRefs.current[nextIndex]?.querySelector("input")?.focus();
+      }, 0);
+      return {
+        ...current,
+        meeting_locations: [...locations, {
+          modes: ["Shared", "Private"],
+          start_meeting_point: "",
+          start_meeting_map_url: "",
+          end_meeting_point: "",
+          end_meeting_map_url: "",
+        }],
+      };
+    });
   };
   const removeMeetingLocation = (index) => {
     setForm((current) => ({
@@ -8064,8 +8152,53 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
     }));
   };
   const updateDurationPricingModes = (durationIndex, pricingModes) => {
-    updateDurationOption(durationIndex, "pricing_modes", pricingModes);
+    setForm((current) => ({
+      ...current,
+      duration_options: current.duration_options.map((option, optionIndex) => optionIndex === durationIndex
+        ? {
+            ...option,
+            pricing_modes: pricingModes,
+            pricing_variants: [
+              ...pricingModes,
+              ...(option.pricing_variants || []).filter((variant) => ["Half Day", "Full Day"].includes(variant)),
+            ],
+          }
+        : option),
+    }));
   };
+  const selectDurationVariant = (durationIndex, variant) => setForm((current) => ({
+    ...current,
+    duration_options: current.duration_options.map((option, optionIndex) => {
+      if (optionIndex !== durationIndex) return option;
+      const variants = option.pricing_variants || option.pricing_modes || ["Shared"];
+      const nextVariants = variants.includes(variant)
+        ? variants.filter((item) => item !== variant)
+        : [...variants, variant];
+      return {
+        ...option,
+        pricing_modes: nextVariants.filter((item) => ["Shared", "Private"].includes(item)),
+        pricing_variants: nextVariants,
+        duration_type: nextVariants.includes("Full Day") ? "Full Day" : "Half Day",
+      };
+    }),
+  }));
+  const toggleDurationBookingSelection = (durationIndex, selection) => setForm((current) => ({
+    ...current,
+    duration_options: current.duration_options.map((option, optionIndex) => {
+      if (optionIndex !== durationIndex) return option;
+      const variants = option.pricing_variants || option.pricing_modes || ["Shared"];
+      const bookingModes = selection === "Both" ? ["Shared", "Private"] : [selection];
+      const hasSelection = bookingModes.every((mode) => variants.includes(mode));
+      const nextVariants = hasSelection
+        ? variants.filter((variant) => !bookingModes.includes(variant))
+        : [...variants.filter((variant) => !bookingModes.includes(variant)), ...bookingModes];
+      return {
+        ...option,
+        pricing_modes: nextVariants.filter((variant) => ["Shared", "Private"].includes(variant)),
+        pricing_variants: nextVariants,
+      };
+    }),
+  }));
   const addDurationOption = () => {
     setForm((current) => (
       current.duration_options.length >= 12
@@ -8075,14 +8208,20 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
             duration_options: [...current.duration_options, {
               id: createDurationOptionId(),
               duration: "",
+              duration_type: "Half Day",
               duration_value: "",
               duration_unit: "hours",
               duration_minutes: 0,
               shared_slots: Number(current.capacity) || 20,
               private_slots: Number(current.capacity) || 20,
+              half_day_slots: Number(current.capacity) || 20,
+              full_day_slots: Number(current.capacity) || 20,
               pricing_modes: ["Shared"],
+              pricing_variants: ["Shared"],
               shared_pricing_tiers: [{ travellers: 1, price_per_person: "" }],
               private_pricing_tiers: [{ travellers: 1, price_per_person: "" }],
+              half_day_pricing_tiers: [{ travellers: 1, price_per_person: "" }],
+              full_day_pricing_tiers: [{ travellers: 1, price_per_person: "" }],
             }],
           }
     ));
@@ -8223,19 +8362,29 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
       return {
       id: String(option.id || createDurationOptionId()).trim(),
       duration: durationLabel,
+      duration_type: option.duration_type,
       duration_value: durationValue,
       duration_unit: durationUnit,
       duration_minutes: durationMinutes,
       shared_slots: option.pricing_modes.includes("Shared") ? Number(option.shared_slots) : null,
       private_slots: option.pricing_modes.includes("Private") ? Number(option.private_slots) : null,
+      half_day_slots: option.pricing_variants.includes("Half Day") ? Number(option.half_day_slots) : null,
+      full_day_slots: option.pricing_variants.includes("Full Day") ? Number(option.full_day_slots) : null,
       available_modes: ["Shared", "Private"].filter((mode) =>
         option.pricing_modes.includes(mode),
       ),
+      available_variants: option.pricing_variants,
       shared_tiers: option.pricing_modes.includes("Shared")
         ? normalizePricingTiers(option.shared_pricing_tiers)
         : [],
       private_tiers: option.pricing_modes.includes("Private")
         ? normalizePricingTiers(option.private_pricing_tiers)
+        : [],
+      half_day_tiers: option.pricing_variants.includes("Half Day")
+        ? normalizePricingTiers(option.half_day_pricing_tiers)
+        : [],
+      full_day_tiers: option.pricing_variants.includes("Full Day")
+        ? normalizePricingTiers(option.full_day_pricing_tiers)
         : [],
       };
     });
@@ -8261,15 +8410,17 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
         return;
       }
       seenDurations.add(normalizedDuration);
-      if (!option.available_modes.length) {
-        setStatus(`Duration ${optionNumber}: choose Shared tour, Private tour, or Both.`);
+      if (!option.available_variants.length) {
+        setStatus(`Duration ${optionNumber}: choose at least one of Shared, Private, Half Day, or Full Day.`);
         return;
       }
       for (const [tourStyle, tiers] of [
         ["Shared", option.shared_tiers],
         ["Private", option.private_tiers],
+        ["Half Day", option.half_day_tiers],
+        ["Full Day", option.full_day_tiers],
       ]) {
-        if (!option.available_modes.includes(tourStyle)) continue;
+        if (!option.available_variants.includes(tourStyle)) continue;
         if (!tiers.length) {
           setStatus(`${option.duration}: add at least one ${tourStyle.toLowerCase()} tour price.`);
           return;
@@ -8298,7 +8449,7 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
       (item) => Number(item.value) >= 1 && !(item.modes || []).length,
     );
     if (incompleteCapacityModeIndex >= 0) {
-      setStatus(`Group capacity ${incompleteCapacityModeIndex + 1}: select Shared, Private, or both.`);
+      setStatus(`Group capacity ${incompleteCapacityModeIndex + 1}: select at least one variant.`);
       return;
     }
     const highlights = form.highlights.map((highlight) => ({
@@ -8372,10 +8523,16 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
       end_meeting_point: "",
       end_meeting_map_url: null,
     };
+    const capacityModes = [...new Set(form.capacity_options.flatMap((item) => item.modes || []))];
+    const inclusionModes = [...new Set(form.inclusion_items.flatMap((item) => item.modes || []))];
     setSaving(true);
     const timeSlots = [...new Set(
       form.time_slots.map((slot) => slot.trim()).filter(Boolean),
     )];
+    const timeSlotModes = timeSlots.map((slot) => {
+      const sourceIndex = form.time_slots.findIndex((item) => item.trim() === slot);
+      return form.time_slot_modes[sourceIndex] || [];
+    });
     const primaryDurationOption = durationOptions[0];
     const allSharedPricingTiers = durationOptions.flatMap(
       (option) => option.shared_tiers,
@@ -8383,7 +8540,13 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
     const allPrivatePricingTiers = durationOptions.flatMap(
       (option) => option.private_tiers,
     );
-    const allPricingTiers = [...allSharedPricingTiers, ...allPrivatePricingTiers];
+    const allHalfDayPricingTiers = durationOptions.flatMap(
+      (option) => option.half_day_tiers,
+    );
+    const allFullDayPricingTiers = durationOptions.flatMap(
+      (option) => option.full_day_tiers,
+    );
+    const allPricingTiers = [...allSharedPricingTiers, ...allPrivatePricingTiers, ...allHalfDayPricingTiers, ...allFullDayPricingTiers];
     const availablePricingModes = ["Shared", "Private"].filter((mode) =>
       durationOptions.some((option) => option.available_modes.includes(mode)),
     );
@@ -8404,24 +8567,24 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
     const payload = {
       ...formValues,
       duration: durationSummary,
-      mode: availablePricingModes.length === 2 ? "Both" : availablePricingModes[0],
+      mode: form.mode,
       price: defaultPublicPrice,
       capacity: Number(form.capacity_options[0]?.value || form.capacity),
-      capacity_modes: form.capacity_modes,
-      capacity_options: form.capacity_options.map((item) => ({ value: Number(item.value), modes: item.modes })).filter((item) => Number.isInteger(item.value) && item.value >= 1),
+      capacity_modes: capacityModes,
+      capacity_options: form.capacity_options.map((item) => ({ value: Number(item.value), modes: item.modes || [] })).filter((item) => Number.isInteger(item.value) && item.value >= 1),
       departure_date:
         form.schedule_type === "Daily" ? null : form.departure_date || null,
       start_time: timeSlots[0] || null,
       time_slots: timeSlots,
-      time_slot_modes: form.time_slot_modes,
+      time_slot_modes: timeSlotModes,
       availability_options: form.availability_options,
       guide_name: form.guide_name.trim() || null,
       highlights: highlights.filter(
         (highlight) => highlight.title && highlight.description,
       ),
       inclusions: form.inclusion_items.map((item) => item.text.trim()).filter(Boolean),
-      inclusion_modes: form.inclusion_modes,
-      inclusion_options: form.inclusion_items.filter((item) => item.text.trim()).map((item) => ({ text: item.text.trim(), modes: item.modes })),
+      inclusion_modes: inclusionModes,
+      inclusion_options: form.inclusion_items.filter((item) => item.text.trim()).map((item) => ({ text: item.text.trim(), modes: item.modes || [] })),
       gallery_images: form.gallery_images
         .split("\n")
         .map((item) => item.trim())
@@ -8442,15 +8605,19 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
         pricing_model: "per_person_by_group_size",
         tiers: primaryDurationOption.shared_tiers.length
           ? primaryDurationOption.shared_tiers
-          : primaryDurationOption.private_tiers,
+          : primaryDurationOption.private_tiers.length
+            ? primaryDurationOption.private_tiers
+            : primaryDurationOption.half_day_tiers.length
+              ? primaryDurationOption.half_day_tiers
+              : primaryDurationOption.full_day_tiers,
         shared_tiers: primaryDurationOption.shared_tiers,
         private_tiers: primaryDurationOption.private_tiers,
-        available_modes: availablePricingModes,
-        time_slot_modes: form.time_slot_modes,
+        available_modes: availablePricingModes.length ? availablePricingModes : null,
+        time_slot_modes: timeSlotModes,
         availability_options: form.availability_options,
-        inclusion_modes: form.inclusion_modes,
-        inclusion_options: form.inclusion_items.filter((item) => item.text.trim()).map((item) => ({ text: item.text.trim(), modes: item.modes })),
-        capacity_modes: form.capacity_modes,
+        inclusion_modes: inclusionModes,
+        inclusion_options: form.inclusion_items.filter((item) => item.text.trim()).map((item) => ({ text: item.text.trim(), modes: item.modes || [] })),
+        capacity_modes: capacityModes,
         capacity_options: form.capacity_options.map((item) => ({ value: Number(item.value), modes: item.modes })).filter((item) => Number.isInteger(item.value) && item.value >= 1),
         meeting_detail_options: form.meeting_detail_options,
         duration_options: durationOptions,
@@ -8560,18 +8727,32 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
               <option>Hyderabad</option>
             </select>
           </label>
-          <label>
-            Trip type
-            <select
-              value={form.trip_type}
-              onChange={(event) => update("trip_type", event.target.value)}
-            >
-
-              {TRIP_TYPE_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
-              ))}
-            </select>
-          </label>
+          <fieldset className="admin-tour-options">
+            <legend>Tour options</legend>
+            <label>
+              Tour style
+              <select
+                value={form.mode}
+                onChange={(event) => updateTourMode(event.target.value)}
+              >
+                <option value="Shared">Shared</option>
+                <option value="Private">Private</option>
+                <option value="Both">Shared or Private</option>
+              </select>
+            </label>
+            <label>
+              Duration
+              <select
+                value={form.trip_type}
+                onChange={(event) => update("trip_type", event.target.value)}
+              >
+                {TRIP_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+            <small>Choose Shared or Private, then choose Half Day or Full Day.</small>
+          </fieldset>
           <label>
             Description
             <textarea
@@ -8626,8 +8807,9 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
           <fieldset className="admin-duration-options">
             <legend>Durations and prices</legend>
             <small>
-              Add every duration this tour offers. For each one, choose Shared,
-              Private, or Both, then enter only the relevant group prices.
+              Add every duration this tour offers. Choose any combination of
+              Shared, Private, Half Day, and Full Day, then enter only the
+              relevant price forms.
             </small>
             <div className="admin-duration-option-list">
               {form.duration_options.map((durationOption, durationIndex) => (
@@ -8647,13 +8829,12 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
                     )}
                   </div>
                   <div className="admin-duration-inputs"><label>Duration<input required type="number" min="1" max="365" value={durationOption.duration_value} onChange={(event) => updateDurationOption(durationIndex, "duration_value", event.target.value)} placeholder="4" /></label>{durationOption.duration_unit === "hours" && <label>Minutes<input type="number" min="0" max="59" value={durationOption.duration_minutes ?? 0} onChange={(event) => updateDurationOption(durationIndex, "duration_minutes", event.target.value)} placeholder="0" /></label>}<label>Unit<select value={durationOption.duration_unit} onChange={(event) => { const unit = event.target.value; updateDurationOption(durationIndex, "duration_unit", unit); if (unit !== "hours") updateDurationOption(durationIndex, "duration_minutes", 0); }}><option value="hours">Hours</option><option value="days">Days</option><option value="minutes">Minutes</option></select></label></div>
-                  <span className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={durationOption.pricing_modes.includes(mode)} onChange={() => updateDurationPricingModes(durationIndex, durationOption.pricing_modes.includes(mode) ? durationOption.pricing_modes.filter((item) => item !== mode) : [...durationOption.pricing_modes, mode])} /> {mode}</label>)}</span>
                   <div className="admin-pricing-type-options" role="group" aria-label={`Tour types for duration ${durationIndex + 1}`}>
                     <button
                       type="button"
                       className={durationOption.pricing_modes.length === 1 && durationOption.pricing_modes[0] === "Shared" ? "is-selected" : ""}
                       aria-pressed={durationOption.pricing_modes.length === 1 && durationOption.pricing_modes[0] === "Shared"}
-                      onClick={() => updateDurationPricingModes(durationIndex, ["Shared"])}
+                      onClick={() => toggleDurationBookingSelection(durationIndex, "Shared")}
                     >
                       <b>Shared only</b>
                       <small>Join fellow travellers</small>
@@ -8662,23 +8843,32 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
                       type="button"
                       className={durationOption.pricing_modes.length === 1 && durationOption.pricing_modes[0] === "Private" ? "is-selected" : ""}
                       aria-pressed={durationOption.pricing_modes.length === 1 && durationOption.pricing_modes[0] === "Private"}
-                      onClick={() => updateDurationPricingModes(durationIndex, ["Private"])}
+                      onClick={() => toggleDurationBookingSelection(durationIndex, "Private")}
                     >
                       <b>Private only</b>
                       <small>Just their group</small>
                     </button>
                     <button
                       type="button"
-                      className={durationOption.pricing_modes.length === 2 ? "is-selected" : ""}
-                      aria-pressed={durationOption.pricing_modes.length === 2}
-                      onClick={() => updateDurationPricingModes(durationIndex, ["Shared", "Private"])}
+                      className={durationOption.pricing_variants.includes("Half Day") ? "is-selected" : ""}
+                      aria-pressed={durationOption.pricing_variants.includes("Half Day")}
+                      onClick={() => selectDurationVariant(durationIndex, "Half Day")}
                     >
-                      <b>Both</b>
-                      <small>Let travellers choose</small>
+                      <b>Half Day</b>
+                      <small>Show half-day pricing</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={durationOption.pricing_variants.includes("Full Day") ? "is-selected" : ""}
+                      aria-pressed={durationOption.pricing_variants.includes("Full Day")}
+                      onClick={() => selectDurationVariant(durationIndex, "Full Day")}
+                    >
+                      <b>Full Day</b>
+                      <small>Show full-day pricing</small>
                     </button>
                   </div>
                   <div className="admin-pricing-mode-grid">
-                    {durationOption.pricing_modes.includes("Shared") && (
+                    {durationOption.pricing_variants.includes("Shared") && (
                     <section className="admin-pricing-mode">
                       <h3>Shared tour</h3>
                       <label>Available slots<input required type="number" min="1" max="500" value={durationOption.shared_slots} onChange={(event) => updateDurationOption(durationIndex, "shared_slots", event.target.value)} /></label>
@@ -8728,7 +8918,7 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
                       </button>
                     </section>
                     )}
-                    {durationOption.pricing_modes.includes("Private") && (
+                    {durationOption.pricing_variants.includes("Private") && (
                     <section className="admin-pricing-mode">
                       <h3>Private tour</h3>
                       <label>Available slots<input required type="number" min="1" max="500" value={durationOption.private_slots} onChange={(event) => updateDurationOption(durationIndex, "private_slots", event.target.value)} /></label>
@@ -8778,6 +8968,8 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
                       </button>
                     </section>
                     )}
+                    {durationOption.pricing_variants.includes("Half Day") && <DurationVariantPricingPanel variant="Half Day" option={durationOption} durationIndex={durationIndex} slotsKey="half_day_slots" tiersKey="half_day_pricing_tiers" groupSizeOptions={groupSizeOptions} updateDurationOption={updateDurationOption} updateDurationPricingTier={updateDurationPricingTier} addDurationPricingTier={addDurationPricingTier} removeDurationPricingTier={removeDurationPricingTier} />}
+                    {durationOption.pricing_variants.includes("Full Day") && <DurationVariantPricingPanel variant="Full Day" option={durationOption} durationIndex={durationIndex} slotsKey="full_day_slots" tiersKey="full_day_pricing_tiers" groupSizeOptions={groupSizeOptions} updateDurationOption={updateDurationOption} updateDurationPricingTier={updateDurationPricingTier} addDurationPricingTier={addDurationPricingTier} removeDurationPricingTier={removeDurationPricingTier} />}
                   </div>
                 </section>
               ))}
@@ -8787,7 +8979,7 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
               Add another duration
             </button>
           </fieldset>
-          <fieldset className="admin-capacity-options"><legend>Group capacity</legend>{form.capacity_options.map((item, index) => <div className="admin-capacity-row" key={index}><input required type="number" min="1" max="500" value={item.value} onChange={(event) => updateCapacityOption(index, "value", event.target.value)} placeholder="20" /><span className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleCapacityMode(index, mode)} /> {mode}</label>)}</span>{form.capacity_options.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeCapacityOption(index)}>×</button>}</div>)}<button type="button" className="repeat-add" onClick={addCapacityOption}>+ Add group capacity</button></fieldset>
+          <fieldset className="admin-capacity-options"><legend>Group capacity</legend>{form.capacity_options.map((item, index) => <div className="admin-capacity-row" key={index}><input required type="number" min="1" max="500" value={item.value} onChange={(event) => updateCapacityOption(index, "value", event.target.value)} placeholder="20" /><span className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((variant) => <label key={variant}><input type="checkbox" checked={(item.modes || []).includes(variant)} onChange={() => toggleCapacityMode(index, variant)} /> {variant}</label>)}</span>{form.capacity_options.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeCapacityOption(index)}>×</button>}</div>)}<button type="button" className="repeat-add" onClick={addCapacityOption}>+ Add group capacity</button></fieldset>
           <label>
             Availability
             <select
@@ -8801,9 +8993,9 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
               Use Daily for recurring departures; otherwise select the tour date
               below.
             </small>
-            <span className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={form.availability_options.some((item) => item.modes.includes(mode))} onChange={() => update("availability_options", form.availability_options.map((item) => item.modes.includes(mode) ? { ...item, modes: item.modes.filter((entry) => entry !== mode) } : { ...item, modes: [...item.modes, mode] }))} /> {mode}</label>)}</span>
+            <span className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((mode) => <label key={mode}><input type="checkbox" checked={form.availability_options.some((item) => item.modes.includes(mode))} onChange={() => update("availability_options", form.availability_options.map((item) => item.modes.includes(mode) ? { ...item, modes: item.modes.filter((entry) => entry !== mode) } : { ...item, modes: [...item.modes, mode] }))} /> {mode}</label>)}</span>
           </label>
-          <fieldset className="admin-availability-options"><legend>Availability by tour type</legend>{form.availability_options.map((item, index) => <div className="admin-availability-row" key={index}><select value={item.schedule_type} onChange={(event) => updateAvailabilityOption(index, "schedule_type", event.target.value)}><option>Daily</option><option>Specific date</option></select>{item.schedule_type === "Specific date" && <input type="date" value={item.departure_date} onChange={(event) => updateAvailabilityOption(index, "departure_date", event.target.value)} />}{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleAvailabilityMode(index, mode)} /> {mode}</label>)}</div>)}<button type="button" className="repeat-add" onClick={addAvailabilityOption}>+ Add availability</button></fieldset>
+          <fieldset className="admin-availability-options"><legend>Availability by tour type</legend>{form.availability_options.map((item, index) => <div className="admin-availability-row" key={index}><select value={item.schedule_type} onChange={(event) => updateAvailabilityOption(index, "schedule_type", event.target.value)}><option>Daily</option><option>Specific date</option></select>{item.schedule_type === "Specific date" && <input type="date" value={item.departure_date} onChange={(event) => updateAvailabilityOption(index, "departure_date", event.target.value)} />}{TOUR_VARIANT_OPTIONS.map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleAvailabilityMode(index, mode)} /> {mode}</label>)}</div>)}<button type="button" className="repeat-add" onClick={addAvailabilityOption}>+ Add availability</button></fieldset>
           <fieldset className="tour-time-slots-field">
             <legend>Departure time slots</legend>
             <small>Add every departure time travellers can choose from.</small>
@@ -8819,7 +9011,7 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
                       onChange={(event) => updateTimeSlot(index, event.target.value)}
                     />
                   </label>
-                  <div className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={form.time_slot_modes[index]?.includes(mode)} onChange={() => toggleTimeSlotMode(index, mode)} /> {mode}</label>)}</div>
+                  <div className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((mode) => <label key={mode}><input type="checkbox" checked={form.time_slot_modes[index]?.includes(mode)} onChange={() => toggleTimeSlotMode(index, mode)} /> {mode}</label>)}</div>
                   <button
                     type="button"
                     className="repeat-remove"
@@ -8928,8 +9120,8 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
           </fieldset>
           <fieldset className="admin-inclusion-options">
             <legend>Inclusions</legend>
-            <small>Add one inclusion per row, then select Shared, Private, or both.</small>
-            {form.inclusion_items.map((item, index) => <div className="admin-repeat-input" key={index}><input value={item.text} onChange={(event) => updateInclusionItem(index, event.target.value)} placeholder="Local guide, water, entry fees..." /><span className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleInclusionMode(index, mode)} /> {mode}</label>)}</span>{form.inclusion_items.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeInclusionItem(index)}>×</button>}</div>)}
+            <small>Add one inclusion per row, then select one or more tour variants.</small>
+            {form.inclusion_items.map((item, index) => <div className="admin-repeat-input" key={index}><input value={item.text} onChange={(event) => updateInclusionItem(index, event.target.value)} placeholder="Local guide, water, entry fees..." /><span className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((variant) => <label key={variant}><input type="checkbox" checked={(item.modes || []).includes(variant)} onChange={() => toggleInclusionMode(index, variant)} /> {variant}</label>)}</span>{form.inclusion_items.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeInclusionItem(index)}>×</button>}</div>)}
             <button type="button" className="repeat-add" onClick={addInclusionItem}>+ Add inclusion</button>
           </fieldset>
           <label>
@@ -8962,16 +9154,20 @@ function TourEditorV2({ tour, session, onCancel, onSaved }) {
             Meeting details
             <textarea rows="3" value={form.meeting_details} onChange={(event) => update("meeting_details", event.target.value)} placeholder="Meeting point, start time and end point..." />
           </label>
-          <fieldset className="admin-meeting-detail-options"><legend>Meeting details by tour type</legend>{form.meeting_detail_options.map((item, index) => <div className="admin-meeting-detail-row" key={index}><textarea rows="2" value={item.text} onChange={(event) => updateMeetingDetailOption(index, "text", event.target.value)} placeholder="Meeting point, time, and ending point..." /><div className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleMeetingDetailMode(index, mode)} /> {mode}</label>)}</div>{form.meeting_detail_options.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeMeetingDetailOption(index)}>Remove</button>}</div>)}<button type="button" className="repeat-add" onClick={addMeetingDetailOption}>+ Add meeting detail</button></fieldset>
+          <fieldset className="admin-meeting-detail-options"><legend>Meeting details by tour type</legend>{form.meeting_detail_options.map((item, index) => <div className="admin-meeting-detail-row" key={index}><textarea rows="2" value={item.text} onChange={(event) => updateMeetingDetailOption(index, "text", event.target.value)} placeholder="Meeting point, time, and ending point..." /><div className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((mode) => <label key={mode}><input type="checkbox" checked={item.modes.includes(mode)} onChange={() => toggleMeetingDetailMode(index, mode)} /> {mode}</label>)}</div>{form.meeting_detail_options.length > 1 && <button type="button" className="repeat-remove" onClick={() => removeMeetingDetailOption(index)}>Remove</button>}</div>)}<button type="button" className="repeat-add" onClick={addMeetingDetailOption}>+ Add meeting detail</button></fieldset>
           <fieldset className="admin-meeting-locations">
             <legend>Start and end meeting locations</legend>
             <small>In Google Maps, search the location, tap <b>Share</b>, then copy and paste its link here. Both map links are optional.</small>
             <div className="admin-meeting-location-list">
               {form.meeting_locations.map((location, index) => (
-                <section className="admin-meeting-location" key={index}>
+                <section
+                  className="admin-meeting-location"
+                  key={index}
+                  ref={(element) => { meetingLocationRefs.current[index] = element; }}
+                >
                   <div className="admin-meeting-location-heading">
                     <b>{form.meeting_locations.length > 1 ? `Meeting location ${index + 1}` : "Meeting location"}</b>
-                    <div className="admin-mode-toggles">{["Shared", "Private"].map((mode) => <label key={mode}><input type="checkbox" checked={location.modes.includes(mode)} onChange={() => updateMeetingLocation(index, "modes", location.modes.includes(mode) ? location.modes.filter((item) => item !== mode) : [...location.modes, mode])} /> {mode}</label>)}</div>
+                    <div className="admin-mode-toggles">{TOUR_VARIANT_OPTIONS.map((mode) => <label key={mode}><input type="checkbox" checked={(location.modes || []).includes(mode)} onChange={() => updateMeetingLocation(index, "modes", (location.modes || []).includes(mode) ? (location.modes || []).filter((item) => item !== mode) : [...(location.modes || []), mode])} /> {mode}</label>)}</div>
                     {form.meeting_locations.length > 1 && (
                       <button
                         type="button"

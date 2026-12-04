@@ -3696,6 +3696,32 @@ h3 {
   max-width: 460px;
 }
 .admin-duration-inputs label { margin-top: 0; }
+.admin-duration-type-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #cfe4e0;
+  border-radius: 9px;
+}
+.admin-duration-type-options legend {
+  width: auto;
+  padding: 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+.admin-duration-type-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 750;
+}
+.admin-duration-type-options input { width: auto; margin: 0; accent-color: var(--teal); }
 .admin-field-note {
   margin: -4px 0 0;
   color: var(--muted);
@@ -7183,21 +7209,14 @@ textarea:focus-visible {
   line-height: 1.7;
   white-space: pre-line;
 }
-.tour-meeting-location-groups {
-  display: grid;
-  gap: 20px;
-  max-width: 920px;
-  margin-top: 24px;
-}
-.tour-meeting-location-group { display: grid; gap: 10px; }
-.tour-meeting-location-group h3 { margin: 0; color: var(--ink); font-size: 17px; }
 .tour-meeting-locations {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
   max-width: 920px;
-  margin-top: 0;
+  margin-top: 24px;
 }
+.tour-meeting-location-points { display: contents; }
 .tour-map-embed {
   position: relative;
   height: min(48vw, 360px);
@@ -8103,7 +8122,6 @@ p,
   .top-space > .section .tour-highlight-list,
   .top-space > .section .meeting-grid,
   .top-space > .section .tour-meeting-details,
-  .top-space > .section .tour-meeting-location-groups,
   .top-space > .section .tour-meeting-locations,
   .top-space > .section .tour-map-embed,
   .top-space > .section .tour-reviews-grid,
