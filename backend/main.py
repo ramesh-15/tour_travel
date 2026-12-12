@@ -811,7 +811,12 @@ def create_razorpay_order_request(amount: int, currency: str, receipt: str) -> d
     return payload
 
 
-app = FastAPI(title="Nomad Wanderers API", version="1.0.0")
+app = FastAPI(title="Nomad Wanderers API", version="1.0.0",telemetry={
+        "tracing": False,
+        "metrics": False,
+        "logs": False,
+        "operation_spans": False,
+    },)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
