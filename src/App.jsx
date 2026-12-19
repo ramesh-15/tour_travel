@@ -963,9 +963,9 @@ function Header({
               <span className="material-symbols-outlined" aria-hidden="true">call</span>
               +91 96199 52139
             </a>
-            <a href="mailto:wanderersnomad@gmail.com">
+            <a href="mailto:info@nomadwanderers.com">
               <span className="material-symbols-outlined" aria-hidden="true">mail</span>
-              wanderersnomad@gmail.com
+              info@nomadwanderers.com
             </a>
             <span className="contact-bar-item">
               <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
@@ -1156,7 +1156,7 @@ function Header({
           <a href="tel:+919619952139" aria-label="Call Nomad Wanderers">
             <span className="material-symbols-outlined" aria-hidden="true">call</span>
           </a>
-          <a href="mailto:wanderersnomad@gmail.com" aria-label="Email Nomad Wanderers">
+          <a href="mailto:info@nomadwanderers.com" aria-label="Email Nomad Wanderers">
             <span className="material-symbols-outlined" aria-hidden="true">mail</span>
           </a>
         </div>
@@ -5778,8 +5778,8 @@ function Contact() {
           <div className="contact-links">
             <a href="https://wa.me/919619952139">◉ +91 96199 52139</a>
             <a href="tel:+919619952139">☎ +91 96199 52139</a>
-            <a href="mailto:wanderersnomad@gmail.com">
-              ✉ wanderersnomad@gmail.com
+            <a href="mailto:info@nomadwanderers.com">
+              ✉ info@nomadwanderers.com
             </a>
           </div>
         </div>
@@ -5933,8 +5933,8 @@ function ContactFlow() {
           <div className="contact-links">
             <a href="https://wa.me/919619952139">◉ Chat on WhatsApp</a>
             <a href="tel:+919619952139">☎ +91 96199 52139</a>
-            <a href="mailto:wanderersnomad@gmail.com">
-              ✉ wanderersnomad@gmail.com
+            <a href="mailto:info@nomadwanderers.com">
+              ✉ info@nomadwanderers.com
             </a>
           </div>
         </div>
@@ -6438,8 +6438,8 @@ function ContactFlowV2({ session }) {
           <div className="contact-links">
             <a href="https://wa.me/919619952139">◉ Chat on WhatsApp</a>
             <a href="tel:+919619952139">☎ +91 96199 52139</a>
-            <a href="mailto:wanderersnomad@gmail.com">
-              ✉ wanderersnomad@gmail.com
+            <a href="mailto:info@nomadwanderers.com">
+              ✉ info@nomadwanderers.com
             </a>
           </div>
         </div>
@@ -10342,7 +10342,7 @@ function Footer({ go }) {
       </div>
       <div className="footer-contact">
         <b>Contact & updates</b>
-        <a href="mailto:wanderersnomad@gmail.com">wanderersnomad@gmail.com</a>
+        <a href="mailto:info@nomadwanderers.com">info@nomadwanderers.com</a>
         <a href="tel:+919619952139">+91 96199 52139</a>
         <span>Dharavi, Mumbai, 400017</span>
         <div className="footer-socials">

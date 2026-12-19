@@ -811,12 +811,16 @@ def create_razorpay_order_request(amount: int, currency: str, receipt: str) -> d
     return payload
 
 
-app = FastAPI(title="Nomad Wanderers API", version="1.0.0",telemetry={
+app = FastAPI(
+    title="Nomad Wanderers API",
+    version="1.0.0",
+    telemetry={
         "tracing": False,
         "metrics": False,
         "logs": False,
         "operation_spans": False,
-    },)
+    },
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -1720,47 +1724,39 @@ def send_whatsapp_booking_confirmation(customer_name: str, tour_name: str, trave
         print("Error sending WhatsApp:", str(error))
         return None
 
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT="587"
-SMTP_USERNAME="wanderersnomad@gmail.com"
-SMTP_PASSWORD="yzve wqnz uxmy ezop"
-SMTP_FROM_EMAIL="wanderersnomad@gmail.com"
-SMTP_FROM_NAME="Nomad Wanderers"
-
-
-
 def send_email_to_customer(
     booking: dict,
     customer: dict | None = None,
     max_attempts: int = 3,
     retry_delay: int = 5,
 ) -> bool:
-    import smtplib
-    import ssl
     import time
     import re
     import logging
     from datetime import date, datetime
     from decimal import Decimal
     from html import escape
-    from email.message import EmailMessage
-    from email.utils import formataddr
+    import boto3
+    from botocore.exceptions import BotoCoreError, ClientError
 
     logger = logging.getLogger(__name__)
     customer = customer or {}
-    # Load SMTP credentials from config.py
-    # (
-    #     SMTP_HOST,
-    #     SMTP_PORT,
-    #     SMTP_USERNAME,
-    #     SMTP_PASSWORD,
-    #     SMTP_FROM_EMAIL,
-    #     SMTP_FROM_NAME,
-    # ) = _smtp_settings()
-    logger.info("Email code inside >>>>>>>")
-    # Verify SMTP configuration
-    logger.info("SMTP Host: %s", SMTP_HOST)
-    logger.info("SMTP Port: %s", SMTP_PORT)
+    aws_access_key_id = os.getenv("AWS_ACCESS_KEY_ID", "").strip()
+    aws_secret_access_key = os.getenv("AWS_SECRET_ACCESS_KEY", "").strip()
+    aws_region = os.getenv("AWS_REGION", "").strip() or "ap-south-1"
+    ses_from_email = (
+        os.getenv("AWS_SES_FROM_EMAIL", "").strip()
+        or "bookings@nomadwanderers.com"
+    )
+    reply_to_email = os.getenv("AWS_reply_email", "").strip()
+    cc_email = os.getenv("AWS_CC", "").strip()
+
+    if not aws_access_key_id or not aws_secret_access_key:
+        logger.error(
+            "AWS SES credentials are missing. Set AWS_ACCESS_KEY_ID and "
+            "AWS_SECRET_ACCESS_KEY in the backend .env file."
+        )
+        return False
 
     if max_attempts < 1:
         raise ValueError("max_attempts must be at least 1")
@@ -1776,6 +1772,7 @@ def send_email_to_customer(
         or customer.get("email")
         or ""
     ).strip()
+    reply_to_email = reply_to_email
     logger.info(f"Email : {customer_email}")
 
     customer_name = str(
@@ -2066,73 +2063,83 @@ Warm Regards,
 Nomad Wanderers Team
 """
 
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = formataddr(
-        (SMTP_FROM_NAME, SMTP_FROM_EMAIL)
-    )
-    message["To"] = customer_email
+    try:
+        ses_client = boto3.client(
+            "sesv2",
+            region_name=aws_region,
+            aws_access_key_id=aws_access_key_id,
+            aws_secret_access_key=aws_secret_access_key,
+        )
+    except Exception:
+        logger.exception("Unable to initialize the AWS SES client")
+        return False
 
-    message.set_content(plain_body)
-    message.add_alternative(html_body, subtype="html")
-
-    context = ssl.create_default_context()
+    destination = {"ToAddresses": [customer_email]}
+    if cc_email:
+        destination["CcAddresses"] = [cc_email]
 
     for attempt in range(1, max_attempts + 1):
         try:
             logger.info(
-                "Sending booking confirmation: booking_id=%s attempt=%s/%s",
+                "Sending booking confirmation through AWS SES: booking_id=%s attempt=%s/%s",
                 booking_id,
                 attempt,
                 max_attempts,
             )
 
-            with smtplib.SMTP(
-                SMTP_HOST,
-                SMTP_PORT,
-                timeout=30,
-            ) as server:
-                server.ehlo()
-                server.starttls(context=context)
-                server.ehlo()
-                server.login(
-                    SMTP_USERNAME,
-                    SMTP_PASSWORD.replace(" ", ""),
-                )
-                server.send_message(message)
+            response = ses_client.send_email(
+                FromEmailAddress=f"Nomad Wanderers <{ses_from_email}>",
+                Destination=destination,
+                ReplyToAddresses=[reply_to_email],
+                Content={
+                    "Simple": {
+                        "Subject": {
+                            "Data": subject,
+                            "Charset": "UTF-8",
+                        },
+                        "Body": {
+                            "Html": {
+                                "Data": html_body,
+                                "Charset": "UTF-8",
+                            },
+                            "Text": {
+                                "Data": plain_body,
+                                "Charset": "UTF-8",
+                            },
+                        },
+                    }
+                },
+                EmailTags=[
+                    {"Name": "email_type", "Value": "booking_confirmation"},
+                    {"Name": "application", "Value": "nomad_wanderers"},
+                ],
+            )
 
             logger.info(
-                "Booking confirmation accepted by SMTP: booking_id=%s",
+                "Booking confirmation accepted by AWS SES: booking_id=%s message_id=%s",
                 booking_id,
+                response.get("MessageId"),
             )
             return True
 
-        except smtplib.SMTPAuthenticationError:
-            logger.exception("Gmail authentication failed")
-            return False
-
-        except (
-            smtplib.SMTPRecipientsRefused,
-            smtplib.SMTPSenderRefused,
-        ):
-            logger.exception("SMTP sender or recipient rejected")
-            return False
-
-        except smtplib.SMTPResponseException as error:
+        except ClientError as error:
+            error_code = error.response.get("Error", {}).get("Code", "Unknown")
+            error_message = error.response.get("Error", {}).get("Message", str(error))
             logger.warning(
-                "SMTP error for booking %s: %s",
+                "AWS SES error for booking %s: %s - %s",
                 booking_id,
-                error.smtp_code,
+                error_code,
+                error_message,
             )
-            if not 400 <= error.smtp_code < 500:
+            if error_code not in {
+                "Throttling",
+                "TooManyRequestsException",
+                "ServiceUnavailableException",
+            }:
                 return False
 
-        except (OSError, smtplib.SMTPException) as error:
-            logger.warning(
-                "SMTP connection error for booking %s: %s",
-                booking_id,
-                error,
-            )
+        except (BotoCoreError, OSError) as error:
+            logger.warning("AWS SES SDK error for booking %s: %s", booking_id, error)
 
         except Exception:
             logger.exception(

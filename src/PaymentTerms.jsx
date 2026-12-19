@@ -40,7 +40,7 @@ const privacyPolicyTerms = [
   ...termsFor(["Payment Gateway", "Payment Security", "Third-Party Payment Services"]),
   [
     "Privacy questions",
-    "For questions about personal information connected with an enquiry or booking, contact Nomad Wanderers at wanderersnomad@gmail.com.",
+    "For questions about personal information connected with an enquiry or booking, contact Nomad Wanderers at info@nomadwanderers.com.",
   ],
 ];
 
@@ -143,8 +143,8 @@ export function LegalPolicyModal({ policy, onClose }) {
           <p className="legal-policy-contact">
             <b>Contact &amp; Support:</b> For booking, payment, cancellation,
             refund or privacy assistance, email{" "}
-            <a href="mailto:wanderersnomad@gmail.com">
-              wanderersnomad@gmail.com
+            <a href="mailto:info@nomadwanderers.com">
+              info@nomadwanderers.com
             </a>.
           </p>
         </div>
