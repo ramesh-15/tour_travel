@@ -1671,6 +1671,15 @@ def send_whatsapp_booking_confirmation(customer_name: str, tour_name: str, trave
             },
             "components": [
                 {
+                    "type": "header",
+                    "parameters": [
+                        {
+                            "type": "text",
+                            "text": tour_name
+                        }
+                    ]
+                },
+                {
                     "type": "body",
                     "parameters": [
                         {
